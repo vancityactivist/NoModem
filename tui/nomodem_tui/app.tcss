@@ -1,0 +1,177 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+Screen {
+    background: $background;
+}
+
+#status {
+    dock: top;
+    height: 1;
+    padding: 0 1;
+    background: $panel;
+    color: $text;
+}
+
+TabPane {
+    padding: 1 1 0 1;
+}
+
+.controls {
+    height: auto;
+    margin-bottom: 1;
+}
+
+.controls > * {
+    margin-right: 1;
+}
+
+.controls Checkbox {
+    border: none;
+    padding: 1 0 0 0;
+    height: 3;
+    background: transparent;
+}
+
+#band {
+    width: 48;
+}
+
+#start-scan, #export, #start-lock, #stop-lock {
+    min-width: 10;
+    width: auto;
+}
+
+#progress-row {
+    height: 1;
+    margin-bottom: 1;
+}
+
+#progress {
+    width: 44;
+}
+
+#progress Bar {
+    width: 36;
+}
+
+#scan-status {
+    width: 1fr;
+}
+
+#cells {
+    height: 1fr;
+}
+
+.hint {
+    height: auto;
+    margin-top: 1;
+}
+
+#lock-mhz {
+    width: 20;
+}
+
+#lock-pci {
+    width: 16;
+}
+
+#readouts {
+    height: auto;
+}
+
+.readout {
+    width: auto;
+    min-width: 30;
+    height: auto;
+    border: round $primary;
+    padding: 0 2;
+    margin-right: 2;
+}
+
+.readout-title {
+    color: $text-muted;
+}
+
+.readout Digits {
+    width: auto;
+}
+
+#lock-stats {
+    width: 1fr;
+    height: auto;
+    padding: 1 0 0 1;
+}
+
+#snr-bar {
+    height: 1;
+    margin: 1 0 0 0;
+}
+
+.spark-title {
+    color: $text-muted;
+    margin-top: 1;
+}
+
+#sig-spark, #snr-spark {
+    height: 1fr;  /* the graphs take the height there is */
+    min-height: 2;
+    margin-bottom: 1;
+}
+
+#sig-spark > .sparkline--max-color {
+    color: $accent;
+}
+
+#lock-status {
+    height: auto;
+}
+
+#spectrum-title {
+    margin-bottom: 1;
+}
+
+#board-info {
+    height: auto;
+    border: round $primary;
+    padding: 0 1;
+    margin-bottom: 1;
+}
+
+#board-log {
+    height: 1fr;
+    border: round $panel;
+}
+
+#console-log {
+    height: 1fr;
+    border: round $panel;
+}
+
+#console-in {
+    dock: bottom;
+}
+
+Confirm {
+    align: center middle;
+}
+
+#dialog {
+    width: 60;
+    height: auto;
+    border: thick $error;
+    background: $surface;
+    padding: 1 2;
+}
+
+#question {
+    width: 1fr;
+    margin-bottom: 1;
+}
+
+#dialog-buttons {
+    height: auto;
+    align-horizontal: right;
+}
+
+#dialog-buttons Button {
+    margin-left: 1;
+}

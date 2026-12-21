@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[project]
+name = "nomodem-tui"
+version = "0.1.0"
+description = "Terminal UI for the NoModem ESP32-S3 LTE cell scanner (apps/cell_scan)"
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.10"
+dependencies = ["textual>=8.2,<9"]
+
+[project.scripts]
+nomodem-tui = "nomodem_tui.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["nomodem_tui"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"nomodem_tui/app.tcss" = "nomodem_tui/app.tcss"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
