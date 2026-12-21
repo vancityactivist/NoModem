@@ -78,6 +78,9 @@ lte> scan 1
 You get a table like the one above, and the board's crystal is measured and stored for every firmware
 here. Then try `lock 2140.0` for a live signal meter, `xtal` to see the crystal value.
 
+Prefer a screen to a prompt? The **terminal UI** in [`tui/`](tui/README.md) does the same with a cell table, a live
+signal meter and a spectrum view: `cd tui && uv run nomodem-tui` (or `--demo` without a board).
+
 ### Tips
 
 <p align="center"><img src="docs/img/s3-antenna.jpg" alt="ESP32-S3 board with a flat wide-band antenna" width="600"><br>
@@ -317,6 +320,7 @@ Step by step, with hardware, crystal and troubleshooting: **[Getting started](do
 | `components/sdr_os` | Tasks and console glue |
 | `components/board_xtal` | The board's crystal correction, kept in flash |
 | `docs/flash` | Browser flashing page for the scanner |
+| `tui/` | Terminal UI for the scanner: cell table, signal meter, spectrum view ([how](tui/README.md)) |
 | `scripts/` | SoftSIM loader, table generators (`cell_tables.c`: your cell's tables), `lab/`: board test scripts |
 | `third_party/` | Copied files from srsRAN, esp-dsp, esp-sdr, onomondo-uicc |
 | `private/` | Your lab's cell settings and SoftSIM: example values here, yours stay unpublished ([how](docs/getting-started.md#the-private-folder)) |
