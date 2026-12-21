@@ -24,13 +24,15 @@ DEMO_CELLS = [
 
 class FakeBoard:
     """speed: time runs this many times faster (scans, the meter's seconds). lock_readings: the meter's limit
-    (600 on the board). seed: fixed noise, for tests."""
+    (600 on the board). seed: fixed noise, for tests. measure_crystal=False: the cells are too weak to measure
+    the crystal on (the board then prints no crystal line after the scan)."""
 
     path = "demo (simulated board)"
 
     def __init__(self, speed: float = 1.0, timeout: float = 0.1, seed: int | None = None,
-                 lock_readings: int = 600) -> None:
+                 lock_readings: int = 600, measure_crystal: bool = True) -> None:
         self.speed, self.timeout, self.lock_readings = speed, timeout, lock_readings
+        self.measure_crystal = measure_crystal
         self._out: queue.Queue[bytes] = queue.Queue()
         self._line = ""
         self._busy = threading.Event()
@@ -152,7 +154,7 @@ class FakeBoard:
         self._emit(f"scan: {pts} points (0 not tunable), {len(found)} cells, "
                    f"{(time.monotonic() - t0) * self.speed:.0f} s\n")
         self._print(found)
-        if found:
+        if found and self.measure_crystal:
             best = max(found, key=lambda c: c["signal"])
             ppb = 9617
             if self._xtal is not None and abs(self._xtal - ppb) <= 1000:

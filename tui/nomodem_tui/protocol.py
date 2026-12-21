@@ -25,7 +25,8 @@ ALL_RANGES_KHZ: list[tuple[int, int]] = [
 ]
 
 SECONDS_PER_POINT = 0.152  # README: 3005 points in 455 s; `scan 1` (601 points) about 1.5 minutes
-SECONDS_PER_POINT_WIDE = 0.32  # crystal not measured yet: the wide offset search (measured: 101 points in 32 s)
+SECONDS_PER_POINT_WIDE = 0.326  # crystal not measured yet: the wide offset search (measured: 3005 points in 979 s)
+SCAN_FINISH_SECONDS = 10  # after the last point: the result table, and measuring the crystal on the strongest cell
 
 
 def scan_band(khz: int) -> int:

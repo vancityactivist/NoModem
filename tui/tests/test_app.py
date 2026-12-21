@@ -3,6 +3,8 @@
 import asyncio
 import json
 
+import pytest
+
 from textual.widgets import Button, DataTable, Input, TabbedContent
 
 from nomodem_tui.app import NoModemApp
@@ -151,3 +153,30 @@ async def test_keys_after_stop_are_shortcuts_not_typing(tmp_path):
         await pilot.press("4")
         assert app.query_one(TabbedContent).active == "board"
         assert app.w("#lock-mhz", Input).value == "2140.0"
+
+
+async def test_says_when_the_cells_are_too_weak_for_the_crystal(tmp_path):
+    """Seen on a real board: weak cells, no crystal line after the scan. The TUI must say why it is still unknown."""
+    app = NoModemApp(lambda: FakeBoard(speed=300, seed=2, measure_crystal=False), export_dir=tmp_path)
+    async with app.run_test(size=(140, 45)) as pilot:
+        await wait_for(pilot, lambda: app.state == "idle" and app.asked_xtal)
+        await pilot.pause(0.2)
+        await wait_for(pilot, lambda: app.state == "idle")
+        await pilot.click("#start-scan")
+        await wait_for(pilot, lambda: app.state == "scan")
+        await wait_for(pilot, lambda: app.state == "idle" and len(app.cells) == 2)
+        assert app.crystal is None
+        assert any("none clear enough to measure the crystal" in n.message for n in app._notifications)
+
+
+async def test_time_left_starts_from_the_slow_rate_without_a_crystal(tmp_path):
+    app = make_app(tmp_path, speed=1)
+    async with app.run_test(size=(140, 45)) as pilot:
+        await wait_for(pilot, lambda: app.state == "idle" and app.asked_xtal)
+        await pilot.pause(0.2)
+        await wait_for(pilot, lambda: app.state == "idle")
+        assert app.crystal is None
+        await pilot.click("#start-scan")  # band 1: 601 points
+        await wait_for(pilot, lambda: app.state == "scan")
+        assert app.rate == pytest.approx(0.326)
+        assert "~3:" in str(app.w("#scan-status").render())  # 601 x 0.326 s = 3:16 (no cell found yet)

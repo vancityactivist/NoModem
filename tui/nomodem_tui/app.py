@@ -124,7 +124,10 @@ class NoModemApp(App):
         self.scan_t0 = 0.0
         self.cursor = None  # (khz, monotonic time) last reported by the board
         self.found_this_scan = 0
-        self.rate = p.SECONDS_PER_POINT  # seconds per raster point, measured as the scan goes
+        self.rate = p.SECONDS_PER_POINT  # seconds per raster point: the prior, then blended with the board's pace
+        self.prior_rate = p.SECONDS_PER_POINT
+        self.scan_done_cells: int | None = None  # cells the finished scan reported
+        self.crystal_this_scan = False  # the board printed a crystal line after it
         self.sort_col, self.sort_rev = "mhz", False
         # lock
         self.lock_khz: int | None = None
@@ -197,7 +200,9 @@ class NoModemApp(App):
         yield Footer()
 
     def w(self, selector, expect_type=None):
-        """A widget of the main screen, also while a dialog is on top."""
+        """A widget of the main screen, also while a dialog is on top. NoMatches once the app is closing."""
+        if not self.screen_stack:
+            raise NoMatches(f"no screen (closing): {selector}")
         return self.screen_stack[0].query_one(selector, expect_type)
 
     def on_mount(self) -> None:
@@ -401,7 +406,11 @@ class NoModemApp(App):
             self.set_cursor(ev.khz)
             el = time.monotonic() - self.scan_t0
             if self.plan and self.range_idx >= 0 and el > 3:
-                self.rate = el / max(1, self.points_done(ev.khz))  # the board's own pace
+                # the board's own pace, trusted more as it covers more points: early on it is noisy (on a real
+                # all-band scan the first minutes ran at 0.28 s/point, the whole scan at 0.33)
+                done = self.points_done(ev.khz)
+                k = self.PRIOR_POINTS
+                self.rate = (self.prior_rate * k + el) / (k + done)
         elif isinstance(ev, p.ScanCellFound):
             # the details come at the end of the scan: show the cell now, provisionally. The firmware may report a
             # cell again at a nearer raster point (within 300 kHz): that one replaces it.
@@ -418,6 +427,7 @@ class NoModemApp(App):
             self.notify(f"Cell at {p.mhz(ev.khz)} MHz, PCI {ev.pci}" + (" (weak: no MIB)" if ev.no_mib else ""),
                         timeout=4)
         elif isinstance(ev, p.ScanDone):
+            self.scan_done_cells = ev.cells
             if self.plan:
                 self.set_cursor(self.plan[-1][1])
             self.notify(f"Scan done: {ev.cells} cell{'s' if ev.cells != 1 else ''} in {fmt_duration(ev.seconds)}.",
@@ -434,17 +444,23 @@ class NoModemApp(App):
             self.cells[k] = c
             self.rebuild_table()
         elif isinstance(ev, p.Crystal):
+            self.crystal_this_scan = True
             self.crystal = ev.stored_ppb if ev.stored_ppb is not None else ev.ppb
             self.crystal_note = f"measured on {p.mhz(ev.khz)} MHz PCI {ev.pci}, {ev.outcome}"
             self.refresh_board_info()
         elif isinstance(ev, p.CrystalRejected):
+            self.crystal_this_scan = True
             self.notify(ev.line, severity="warning")
         self.refresh_scan_status()
+
+    PRIOR_POINTS = 600  # the prior rate counts as this many measured points
 
     def start_scan_clock(self) -> None:
         self.scan_t0, self.cursor, self.found_this_scan = time.monotonic(), None, 0
         # until the crystal is known the firmware searches a wide offset: about twice as slow
-        self.rate = p.SECONDS_PER_POINT if self.crystal is not None else p.SECONDS_PER_POINT_WIDE
+        self.prior_rate = p.SECONDS_PER_POINT if self.crystal is not None else p.SECONDS_PER_POINT_WIDE
+        self.rate = self.prior_rate
+        self.scan_done_cells, self.crystal_this_scan = None, False
 
     def points_done(self, khz: int) -> int:
         done = sum(p.points(lo, hi) for lo, hi in self.plan[:self.range_idx])
@@ -496,6 +512,14 @@ class NoModemApp(App):
             for lo, hi in self.plan:
                 self.mark_scanned(lo, hi)
         self.plan, self.range_idx, self.cursor = [], -1, None
+        if self.scan_done_cells and not self.crystal_this_scan and self.crystal is None:
+            # the board measures the crystal on the strongest cell with a clear MIB; when none is clear enough it
+            # stores nothing and says nothing
+            msg = ("Cells found, but none clear enough to measure the crystal: scans stay slower and frequencies "
+                   "read a few kHz off. A better antenna or a spot nearer a window helps.")
+            self.notify(msg, severity="warning", timeout=10)
+            self.board_log(msg, "yellow")
+        self.scan_done_cells = None
         self.w("#progress", ProgressBar).update(progress=100 if self.cells else 0)
         self.refresh_scan_status()
         self.refresh_spectrum()
@@ -506,14 +530,16 @@ class NoModemApp(App):
             f = self.scan_fraction()
             el = time.monotonic() - self.scan_t0
             left = (1 - f) * sum(p.points(a, b) for a, b in self.plan) * self.rate
+            if self.found_this_scan:
+                left += p.SCAN_FINISH_SECONDS  # the board measures the crystal on a cell after the last point
             cur = self.estimated_cursor()
             st.update(f"[b]{p.mhz(cur) if cur else '…'} MHz[/b]  ·  {self.found_this_scan} found  ·  "
                       f"{fmt_duration(el)} elapsed, ~{fmt_duration(left)} left")
             self.w("#progress", ProgressBar).update(progress=round(f * 100))
         else:
             n = len(self.cells)
-            slow = ("  ·  [dim]crystal not measured yet: the first scan that finds a cell takes about twice as "
-                    "long[/dim]" if self.crystal is None and self.state != "offline" else "")
+            slow = ("  ·  [dim]crystal not measured: scans run about half speed[/dim]"
+                    if self.crystal is None and self.state != "offline" else "")
             st.update(f"{n} cell{'s' if n != 1 else ''} known" + ("  ·  [b]IDs hidden[/b]" if self.hide_ids else "")
                       + slow)
         self.refresh_spectrum()
@@ -588,7 +614,10 @@ class NoModemApp(App):
     @on(DataTable.RowHighlighted, "#cells")
     def highlight(self, event: DataTable.RowHighlighted) -> None:
         c = self.cells.get(event.row_key.value) if event.row_key else None
-        self.w(Spectrum).selected = (self.cell_khz(c), int(c["pci"])) if c else None
+        try:
+            self.w(Spectrum).selected = (self.cell_khz(c), int(c["pci"])) if c else None
+        except NoMatches:
+            pass  # the table posts this while the app closes too
 
     @on(DataTable.RowSelected, "#cells")
     def row_selected(self, event: DataTable.RowSelected) -> None:
@@ -673,8 +702,10 @@ class NoModemApp(App):
             self.snr_hist.append(ev.snr_db)
             self.w("#sig-digits", Digits).update(f"{ev.signal_db:.1f}")
             self.w("#snr-digits", Digits).update(f"{ev.snr_db:.1f}")
+            hint = ("  [dim](large: the crystal is not measured yet)[/dim]"
+                    if self.crystal is None and abs(ev.offset_hz) > 3000 else "")
             status.update(f"[b]PCI {ev.pci}[/b] on {p.mhz(self.lock_khz) if self.lock_khz else '?'} MHz  ·  "
-                          f"offset {ev.offset_hz:+d} Hz  ·  a reading about every second")
+                          f"offset {ev.offset_hz:+d} Hz{hint}  ·  a reading about every second")
             self.last_reading = ev
         elif isinstance(ev, p.LockNoCell):
             status.update("[yellow]No cell here" + (" with this PCI" if ev.with_pci else "") +
@@ -811,6 +842,8 @@ class NoModemApp(App):
     def tab_activated(self, event: TabbedContent.TabActivated) -> None:
         """Each tab's main control gets the keys at once (Enter locks on the table's cell, ...). Only when the focus
         is not already in that tab: focusing a widget of a hidden tab would switch back to it."""
+        if not self.screen_stack:
+            return  # closing
         pane = event.pane
         if pane is None or pane.id not in self.FOCUS:
             return
@@ -840,6 +873,12 @@ class NoModemApp(App):
 
     # ------------------------------------------------------------------ refresh
     def tick(self) -> None:
+        try:
+            self._tick()
+        except NoMatches:
+            pass  # closing
+
+    def _tick(self) -> None:
         if self.state == "scan":
             self.refresh_scan_status()
         if self.state == "lock" and self.snr_hist:

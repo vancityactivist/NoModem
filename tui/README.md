@@ -154,8 +154,9 @@ While a text box has the focus (MHz, PCI, console), keys type into it instead.
 - **One command at a time.** The board runs one command and only then reads the next; buttons are disabled meanwhile.
   **A scan cannot be stopped** once started (the firmware has no way to); the signal meter can.
 - **One program at a time** on the port: close `idf.py monitor` and `screen` first (the TUI says so when it finds the port locked).
-- **Times are estimates** that follow the board's own pace as the scan goes. The first scan, before the crystal is
-  known, takes about 0.3 s per 100 kHz step instead of 0.15 s.
+- **Times are estimates.** They start from the usual pace and follow the board's own as the scan goes. Before the
+  crystal is known, a scan takes about 0.33 s per 100 kHz step instead of 0.15 s: a full scan about 16 minutes
+  instead of 8 (measured on a real board: 3005 steps in 979 s). Scans slow down a little where they find cells.
 - **Privacy:** a scan tells where you are. Hide the IDs (`h`) before you share a screenshot; exports always contain
   them.
 
@@ -169,6 +170,8 @@ While a text box has the focus (MHz, PCI, console), keys type into it instead.
 | "connecting…" and nothing more | The board does not answer: is the cell scanner flashed on it? Look at the Console tab: boot messages in a loop mean the firmware does not start (see the main README's troubleshooting). |
 | "The board reset." | It restarted (power, the RESET button, or a crash): it is ready again after a few seconds; a scan that was running is lost. |
 | Empty table after a scan | Run the selftest: if it passes, no cell is in reach. Go near a window, use a better antenna, try other bands. |
+| "Cells found, but none clear enough to measure the crystal" | The cells are weak (SNR of a few dB, "no MIB"): the board measures the crystal only on a clearly decoded cell, so it stays unmeasured, scans stay at half speed and frequencies read a few kHz off. A better antenna or a spot nearer a window helps; then scan again. |
+| Signal meter: offset of several kHz | The crystal is not measured yet (the meter says so): the offset is the board's own clock error, not the cell's. It goes away once a scan measures the crystal. |
 | Garbled boxes or lines | Use a terminal with Unicode and 256 colours (macOS Terminal, iTerm2, most Linux terminals). |
 
 ## Exported scans
@@ -208,14 +211,15 @@ picks up a scan that was already running when it connected.
 
 ```sh
 cd tui
-uv run pytest                    # 16 tests, about 25 s
+uv run pytest                    # 18 tests, about 25 s
 uv run nomodem-tui --demo --speed 20
 ```
 
 - `tests/test_protocol.py`: the parser against lines the board prints (README examples and a real ESP32-S3
   session), the line splitter, the band plan, and the simulator through the same parser.
 - `tests/test_app.py`: the whole app against the simulated board, driven like a person would: scan, table, hide IDs,
-  export, lock, stop, the meter's 10-minute restart, keys versus text boxes, the one-command guard, reconnecting.
+  export, lock, stop, the meter's 10-minute restart, keys versus text boxes, the one-command guard, reconnecting,
+  the warning when the cells are too weak to measure the crystal, the time estimate without a crystal.
 
 **If the firmware's output changes**, change the pattern in `protocol.py`, the simulator in `fake_board.py`, and add
 the new line to `test_protocol.py`. Lines the parser does not know still show in the Console tab.
